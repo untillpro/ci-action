@@ -29,7 +29,31 @@ on:
         required: true
 
 jobs:
+  check_membership:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Check team membership
+        env:
+          GH_TOKEN: ${{ secrets.git_token }}
+          org: ${{ inputs.org }}
+          team: ${{ inputs.team }}
+          user: ${{ inputs.user }}
+        run: |
+          if [[ -z "$org" || -z "$team" || -z "$user" ]]; then
+            echo "org, team, and user must not be empty."
+            exit 1
+          fi
+          state=$(gh api "orgs/$org/teams/$team/memberships/$user" --jq .state) || state=""
+          if [[ "$state" != "active" ]]; then
+            echo "The user $user is not an active member of the team $team in the organization $org."
+            exit 1
+          fi
+          echo "The user $user is an active member of the team $team in the organization $org."
+        shell: bash
+
   cherry_pick:
+    needs: check_membership
     runs-on: ubuntu-22.04
 
     steps:
@@ -49,61 +73,27 @@ jobs:
         run: |
           curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/add-issue-commit.sh | bash
 
-      - name: Check Issue
-        run: |
-          echo "org: ${{ inputs.org }}"
-          echo "team: ${{ inputs.team }}"
-          echo "user: ${{ inputs.user }}"
-          echo "title: ${{ inputs.issue-title }}"
-          echo "body: ${{ inputs.issue-body }}"
-
-          ORG_NAME=${{ inputs.org }}
-          TEAM_NAME=${{ inputs.team }}
-          USER_NAME=${{ inputs.user }}
-
-          echo "org1: $ORG_NAME"
-          echo "team1: $TEAM_NAME"
-          echo "user1: $USER_NAME"
-          # Check organization membership
-          ORG_MEMBERSHIP=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${{ secrets.git_token }}" "https://api.github.com/orgs/$ORG_NAME/members/$USER_NAME")
-
-          if [[ $ORG_MEMBERSHIP -ne 404 ]]; then
-            echo "The user $USER_NAME is a member of the organization $ORG_NAME."
-          else
-            echo "The user $USER_NAME is not a member of the organization $ORG_NAME."
-            exit 1
-          fi
-
-          # Check team membership
-          TEAM_MEMBERSHIP=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${{ secrets.git_token }}" "https://api.github.com/orgs/$ORG_NAME/teams/$TEAM_NAME/memberships/$USER_NAME")
-          echo "$TEAM_MEMBERSHIP"
-          if [[ $TEAM_MEMBERSHIP -eq 200 ]]; then
-            echo "The user $USER_NAME is a member of the team $TEAM_NAME within the organization $ORG_NAME."
-          else
-            echo "The user $USER_NAME is not a member of the team $TEAM_NAME within the organization $ORG_NAME."
-            exit 1
-          fi
-
       - name: Determine target branch
         id: set_branch
+        env:
+          title: ${{ inputs.issue-title }}
         run: |
-          title="${{ inputs.issue-title }}"
-
-          if [[ $title = cprc* ]]; then
+          if [[ "$title" == cprc* ]]; then
             branch="rc"
-          elif [[ $title =~ cprelease* ]]; then
+          elif [[ "$title" == cprelease* ]]; then
             branch="release"
           else
             echo "Unknown issue title. Aborting."
             exit 1
           fi
-          echo "::set-output name=branch::${branch}"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
         shell: bash
 
       - name: Verify if '$branch' branch exists
         id: verify_branch
+        env:
+          branch: ${{ steps.set_branch.outputs.branch }}
         run: |
-          branch=${{ steps.set_branch.outputs.branch }}
           if git branch -r | grep -qE "origin/$branch"; then
             echo "Branch '$branch' exists."
           else
@@ -117,22 +107,26 @@ jobs:
 
       - name: Parse issue description for commit SHAs
         id: parse_commits
+        env:
+          body: ${{ inputs.issue-body }}
         run: |
-          # Extract all SHA hashes from the issue description
-          body='${{ inputs.issue-body }}'
-          if [ -z "$body" ]; then
-            echo "Issue body is empty"
-          fi
+          # Extract commit SHAs from the issue description. The description is never printed:
+          # it is not trusted, and a line of it could be read as a workflow command.
+          read -r -a tokens <<< "$(printf '%s' "$body" | tr '.,\r\n' '    ')"
 
           commit_list=""
-          while IFS= read -r line; do
-          cleaned_line=$(echo "$line" | tr '.,' ' ' | tr -s ' ')
-            cleaned_line=$(echo "$cleaned_line" | sed 's/[[:space:]]*$//')
-            commit_list+=" $cleaned_line"
-          done <<< "$body"
+          for token in "${tokens[@]}"; do
+            if [[ ! "$token" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+              echo "The issue description holds a value that is not a commit SHA (7 to 40 hex characters). Aborting."
+              exit 1
+            fi
+            commit_list+="${commit_list:+ }${token}"
+          done
 
-          commit_list=$(echo "$commit_list" | sed 's/[[:space:]]*$//')
-          echo "::set-output name=commits::${commit_list}"
+          if [ -z "$commit_list" ]; then
+            echo "Issue body is empty"
+          fi
+          echo "commits=${commit_list}" >> "$GITHUB_OUTPUT"
         shell: bash
 
       - name: Cherry pick commits to branch
@@ -145,18 +139,16 @@ jobs:
         run: |
           git config --local user.email "v.istratenko@dev.untill.com"
           git config --local user.name "upload-robot"
-          git config --global url.https://${{ secrets.git_token }}@github.com/.insteadOf https://github.com/
+          git config --global "url.https://${github_token}@github.com/.insteadOf" https://github.com/
           curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/cp.sh | bash
 
       - name: Close issue
         run: |
-          echo "DEBUG: inputs.issue=${{ inputs.issue }}"
-          echo "DEBUG: inputs.org=${{ inputs.org }}"
-          echo "DEBUG: inputs.repo=${{ inputs.repo }}"
+          echo "DEBUG: issue=$issue"
+          echo "DEBUG: org=$org"
+          echo "DEBUG: repo=$repo"
 
           issue_title=$(gh issue view "$issue" --repo "$org/$repo" --json title -q '.title')
-
-          echo "DEBUG: issue_title=$issue_title"
 
           if [[ "$issue_title" != "cprelease" || "$repo" != "airs-bp3" ]]; then
             curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/close-issue.sh | bash
@@ -168,7 +160,7 @@ jobs:
           issue: ${{ inputs.issue }}
 
   handle-failure:
-    needs: cherry_pick
+    needs: [check_membership, cherry_pick]
     runs-on: ubuntu-22.04
     if: failure()
     steps:

@@ -82,9 +82,14 @@ jobs:
 
 Cherry pick commits to rc/release branches via issue creation.
 
+- The author of the issue must be an active member of `team`
+- The issue body is a list of commit SHAs (7 to 40 hex characters) separated by spaces, commas, dots, or new lines
+
 ### rc.yml - Release Candidate Workflow
 
 Re-create release branch from main.
+
+- The author of the issue must be an active member of `team`
 
 ### create_issue.yml - Create Issue Workflow
 
