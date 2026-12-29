@@ -22,9 +22,12 @@ on:
       git_token:
         required: true
 
+permissions: {}
+
 jobs:
   check_membership:
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
 
     steps:
       - name: Check team membership
@@ -49,12 +52,25 @@ jobs:
   make_rc:
     needs: check_membership
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    environment: release-automation
+    # cp.yml and rc.yml use the same group for the same target branch
+    concurrency:
+      group: ci-action-${{ inputs.org }}/${{ inputs.repo }}-rc
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: read
 
     steps:
+      - name: Locate the scripts of this workflow revision
+        uses: $/bundled-scripts
+
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           ref: main  # Checkout the main branch
+          persist-credentials: false
 
       - name: Add comment to issue
         env:
@@ -63,8 +79,7 @@ jobs:
           repo: ${{ inputs.repo }}
           issue: ${{ inputs.issue }}
           body: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/add-issue-commit.sh | bash
+        run: bash "$CI_ACTION_SCRIPTS/add-issue-commit.sh"
 
 #   Make RC for the repo here:
 
@@ -74,10 +89,11 @@ jobs:
           org: ${{ inputs.org }}
           repo: ${{ inputs.repo }}
         run: |
+          # Git asks gh for the token, so the token is not written to Git config
+          gh auth setup-git
           git config --local user.email "v.istratenko@dev.untill.com"
           git config --local user.name "upload-robot"
-          git config --global "url.https://${GH_TOKEN}@github.com/.insteadOf" https://github.com/
-          curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/rc.sh | bash
+          bash "$CI_ACTION_SCRIPTS/rc.sh"
 
       - name: Close issue
         env:
@@ -85,13 +101,17 @@ jobs:
           org: ${{ inputs.org }}
           repo: ${{ inputs.repo }}
           issue: ${{ inputs.issue }}
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/close-issue.sh | bash
+        run: bash "$CI_ACTION_SCRIPTS/close-issue.sh"
 
   handle-failure:
     needs: [check_membership, make_rc]
     runs-on: ubuntu-22.04
     if: failure()
+    timeout-minutes: 5
     steps:
+      - name: Locate the scripts of this workflow revision
+        uses: $/bundled-scripts
+
       - name: Add comment to issue
         env:
           GH_TOKEN: ${{ secrets.git_token }}
@@ -101,5 +121,4 @@ jobs:
           user: ${{ inputs.user }}
           issue: ${{ inputs.issue }}
           body: "Error occured"
-        run: |
-          curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/add-issue-commit.sh | bash
+        run: bash "$CI_ACTION_SCRIPTS/add-issue-commit.sh"

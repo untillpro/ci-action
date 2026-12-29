@@ -11,9 +11,6 @@ on:
       go_race:
         required: false
         type: string
-      extra_env:
-        required: false
-        type: string
       install_tinygo:
         required: false
         type: string
@@ -25,14 +22,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   pull-request-check:
     name: Pull request check
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
+      - name: Locate the scripts of this workflow revision
+        uses: $/bundled-scripts
 
       - name: Check pull request file size
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/checkPR.sh | bash
+        run: bash "$CI_ACTION_SCRIPTS/checkPR.sh"
         env:
           token: ${{ secrets.reporeading_token }}
           pr_number: ${{ github.event.number }}
@@ -40,12 +44,13 @@ jobs:
   CI:
     name: CI
     needs: pull-request-check
-    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] GitHub resolves this path at the commit of this workflow
     with:
       short_test: ${{ inputs.short_test }}
       running_workflow: ${{ inputs.running_workflow }}
       go_race: ${{ inputs.go_race }}
-      extra_env: ${{ inputs.extra_env }}
       install_tinygo: ${{ inputs.install_tinygo }}
     secrets:
       reporeading_token: ${{ secrets.reporeading_token }}

@@ -11,9 +11,6 @@ on:
       running_workflow:
         required: false
         type: string
-      extra_env:
-        required: false
-        type: string
       install_tinygo:
         required: false
         type: string
@@ -21,21 +18,28 @@ on:
       reporeading_token:
         required: true
 
+permissions: {}
+
 jobs:
   validate-code:
     name: Validate code
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       language: ${{ steps.detect-language.outputs.language }}
     steps:
-      - name: Checkout (if not yet)
-        uses: actions/checkout@v5
-        if: ${{ hashFiles('.git/HEAD') == '' }} # checkout only if not checked out yet
+      - name: Locate the scripts of this workflow revision
+        uses: $/bundled-scripts
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
         with:
           token: ${{ secrets.reporeading_token }}
-          ref: ${{ inputs.ref || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.sha || github.sha) }}
+          persist-credentials: false
+          ref: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.sha || github.sha }}
           submodules: true
-          path: ${{ inputs.path }}
           fetch-depth: 0 # note: 0 need to make check_copyright.sh work properly (getting diff between PR and main)
 
       - name: Detect language
@@ -43,84 +47,80 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          LANGUAGE=$(curl -fsSL https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/detect_language.sh | bash)
+          LANGUAGE=$(bash "$CI_ACTION_SCRIPTS/detect_language.sh")
           echo "Detected language: $LANGUAGE"
           if [ "$LANGUAGE" = "unknown" ]; then
             echo "Error: project language unknown" >&2
             exit 1
           fi
-          echo "LANGUAGE=$LANGUAGE" >> "$GITHUB_ENV"
           echo "language=$LANGUAGE" >> "$GITHUB_OUTPUT"
 
       - name: Check hidden folders
-        shell: bash
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/reject_hidden_folders.sh | bash -s
+        run: bash "$CI_ACTION_SCRIPTS/reject_hidden_folders.sh"
 
       - name: Check bash headers
-        shell: bash
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/check_sh_header.sh | bash -s
+        run: bash "$CI_ACTION_SCRIPTS/check_sh_header.sh"
 
       - name: Check copyright
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/check_copyright.sh | bash -s
+        run: bash "$CI_ACTION_SCRIPTS/check_copyright.sh"
 
   run-tests-go:
     name: Run tests (Go)
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     needs: validate-code
     if: ${{ needs.validate-code.outputs.language == 'go' }}
+    permissions:
+      contents: read
     steps:
-      - name: Checkout (if not yet) and Set Up Go
+      - name: Locate the scripts of this workflow revision
+        uses: $/bundled-scripts
+
+      - name: Checkout and set up Go
         id: go-setup
-        uses: untillpro/ci-action/checkout-and-setup-go@main
+        uses: $/checkout-and-setup-go
 
       - name: Install TinyGo
         if: inputs.install_tinygo == 'true'
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/install-tinygo.sh | bash -s "${{ steps.go-setup.outputs.go-version }}"
-
-      - name: Apply EXTRA_ENV
-        if: inputs.extra_env != ''
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          EXTRA_ENV="${{ inputs.extra_env }}"
-          while IFS= read -r line; do
-            if [ -z "$line" ] || [[ "$line" =~ ^[[:space:]]*# ]]; then
-              continue
-            fi
-            if [[ "$line" != *=* ]]; then
-              echo "Error: invalid EXTRA_ENV entry (no '='): $line" >&2
-              exit 1
-            fi
-            var_name="${line%%=*}"
-            var_value="${line#*=}"
-            if [ -z "$var_name" ]; then
-              echo "Error: invalid EXTRA_ENV entry (empty name): $line" >&2
-              exit 1
-            fi
-            if [ -z "$var_value" ]; then
-              echo "Skipping EXTRA_ENV $var_name with empty value" >&2
-              continue
-            fi
-            echo "$var_name=$var_value" >> "$GITHUB_ENV"
-            echo "Exported EXTRA_ENV $var_name=$var_value" >&2
-          done <<< "$EXTRA_ENV"
+        env:
+          GO_VERSION: ${{ steps.go-setup.outputs.go-version }}
+        run: bash "$CI_ACTION_SCRIPTS/install-tinygo.sh" "$GO_VERSION"
 
       - name: Check go.mod
-        shell: bash
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/check_gomod.sh | bash -s
+        run: bash "$CI_ACTION_SCRIPTS/check_gomod.sh"
 
-      - name: Run tests
+      # Only this step receives the token. It runs no repository code, and the later steps use the module cache.
+      - name: Download dependencies
         shell: bash
         env:
-          TOKEN: ${{ secrets.reporeading_token }}
+          GOPRIVATE: github.com/untillpro/*
+          GH_TOKEN: ${{ secrets.reporeading_token }}
+        run: |
+          set -Eeuo pipefail
+          # Git asks gh for the token, so the token is not written to Git config
+          gh auth setup-git
+          go mod tidy
+          # The linters also load nested modules, except those below a .nolint marker (see lint-all.sh)
+          while IFS= read -r -d '' gomod; do
+            dir=${gomod%/go.mod}
+            marker_dir=$dir
+            until [[ -f "$marker_dir/.nolint" || "$marker_dir" == . ]]; do
+              marker_dir=${marker_dir%/*}
+            done
+            if [[ ! -f "$marker_dir/.nolint" ]]; then
+              echo "Downloading dependencies of $dir"
+              (cd "$dir" && go mod download)
+            fi
+          done < <(find . \( -name vendor -o -name node_modules -o -name .git \) -prune -o -type f -name go.mod -print0)
+
+      - name: Run tests
+        env:
           CODECOV_GO_RACE: ${{ inputs.go_race }}
-          REPOSITORY: ${{ github.repository }}
           SHORT_TEST: ${{ inputs.short_test }}
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/ci_go.sh | bash -s
+        run: bash "$CI_ACTION_SCRIPTS/ci_go.sh"
 
       - name: Linters
-        shell: bash
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/run-linters.sh | bash -s
+        run: bash "$CI_ACTION_SCRIPTS/run-linters.sh"
 
       - name: Vulnerability check
         shell: bash

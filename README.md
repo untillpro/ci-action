@@ -2,6 +2,33 @@
 
 Reusable CI/CD workflows and scripts for Go projects.
 
+## Caller permissions and tokens
+
+Each workflow needs only the permissions in this table. If the caller grants less, GitHub does not start the workflow.
+
+| Workflow           | `permissions` of the caller | Secret              | Token access                                                                                  |
+| ------------------ | --------------------------- | ------------------- | --------------------------------------------------------------------------------------------- |
+| `ci.yml`           | `contents: read`            | `reporeading_token` | Read the repository and its private Go modules                                                |
+| `ci_pr.yml`        | `contents: read`            | `reporeading_token` | The same as `ci.yml`, and read pull requests                                                  |
+| `cp.yml`, `rc.yml` | `contents: read`            | `git_token`         | Read team members of the organization, write issues, and write the `rc` and `release` branches |
+| `create_issue.yml` | None (`permissions: {}`)    | `personaltoken`     | Write issues in the target repository                                                         |
+
+If the `rc` branch is protected, the owner of `git_token` must also be allowed to delete and create it.
+
+The jobs of `cp.yml` and `rc.yml` that write a branch use the `release-automation` environment of the calling repository. If the environment does not exist, GitHub creates it without protection rules.
+
+## Pin a caller to a verified revision
+
+With `@main`, a caller receives each change of ci-action at merge. A caller that pins a commit receives changes only when its own reference changes. The bundled scripts and actions always come from the same commit as the workflow.
+
+1. Select a ci-action commit that passed the validation.
+2. In the caller workflow, replace `@main` with the full commit SHA.
+3. Run the caller workflow.
+
+```yaml
+uses: untillpro/ci-action/.github/workflows/ci.yml@<full commit SHA>
+```
+
 ## Reusable Workflows
 
 ### ci.yml - Main CI Workflow
@@ -18,7 +45,6 @@ jobs:
       short_test: "false" # Optional: run short tests only
       go_race: "false" # Optional: enable race detector
       install_tinygo: "false" # Optional: install TinyGo (needed for voedger)
-      extra_env: "" # Optional: additional environment variables (multi-line KEY=VALUE)
     secrets:
       reporeading_token: ${{ secrets.REPOREADING_TOKEN }}
 ```
@@ -37,11 +63,13 @@ jobs:
 
 1. Checks out code and sets up Go (auto-detects version from `go.work`/`go.mod`)
 2. Optionally installs TinyGo (if `install_tinygo: 'true'`)
-3. Applies extra environment variables (if `extra_env` provided)
-4. Validates `go.mod` (no local `replace` directives)
-5. Runs Go tests with private repo access (`github.com/untillpro/*`, `github.com/heeus/*`)
+3. Validates `go.mod` (no local `replace` directives)
+4. Downloads Go dependencies, with access to private modules (`github.com/untillpro/*`)
+5. Runs Go tests
 6. Runs linters (`golangci-lint`)
 7. Runs vulnerability check (`govulncheck`) unless `short_test: 'true'`
+
+After checkout, only step 4 receives `reporeading_token`. Tests, linters and `govulncheck` run without it.
 
 To skip a directory and its descendant Go modules during linting, place an empty `.nolint` file in that directory.
 
@@ -59,7 +87,6 @@ jobs:
       short_test: "false" # Optional: same as ci.yml
       go_race: "false" # Optional: same as ci.yml
       install_tinygo: "false" # Optional: same as ci.yml
-      extra_env: "" # Optional: same as ci.yml
     secrets:
       reporeading_token: ${{ secrets.REPOREADING_TOKEN }}
 ```
@@ -84,12 +111,17 @@ Cherry pick commits to rc/release branches via issue creation.
 
 - The author of the issue must be an active member of `team`
 - The issue body is a list of commit SHAs (7 to 40 hex characters) separated by spaces, commas, dots, or new lines
+- An issue title that starts with `cprc` picks commits from `main` to `rc`. A title that starts with `cprelease` picks commits from `rc` to `release`
+- Each commit must be in the source branch. A commit that was picked to `rc` has a new SHA there, so use the SHA from `rc` for `release`
+- If a commit is not valid, the target branch does not change
 
 ### rc.yml - Release Candidate Workflow
 
-Re-create release branch from main.
+Delete the `rc` branch and create it again from `main`.
 
 - The author of the issue must be an active member of `team`
+- Commits that are only in `rc` are lost
+- If a run fails after the deletion, `rc` is missing until the next successful run
 
 ### create_issue.yml - Create Issue Workflow
 
@@ -99,7 +131,7 @@ Create issues programmatically.
 
 ### checkout-and-setup-go
 
-Checkout repository and setup Go with auto-detected version:
+The action checks out the repository and sets up Go with the detected version. It removes its Git credentials when checkout finishes.
 
 ```yaml
 - uses: untillpro/ci-action/checkout-and-setup-go@main
@@ -151,7 +183,7 @@ jobs:
 
 ## Scripts
 
-Located in `scripts/` directory and called directly via `curl` from workflows.
+The scripts are in the `scripts/` directory. The workflows of this repository run the scripts from their own commit and do not download them.
 
 ### Core CI Scripts
 
@@ -159,8 +191,7 @@ Located in `scripts/` directory and called directly via `curl` from workflows.
 | ---------------------- | -------------------------------------------- |
 | `detect_language.sh`   | Detect Go/Node.js in the current checkout    |
 | `detect-go-version.sh` | Detect Go version from `go.work`/`go.mod`    |
-| `ci_go.sh`             | Run Go tests with private repo access        |
-| `ci_node_js.sh`        | Run Node.js tests                            |
+| `ci_go.sh`             | Tidy modules and run Go tests                |
 
 Run `detect_language.sh` from the checked-out project root.
 
@@ -192,12 +223,10 @@ Run `detect_language.sh` from the checked-out project root.
 | --------------------- | ------------------------------------------ |
 | `cp.sh`               | Cherry-pick commits to rc/release branches |
 | `rc.sh`               | Create release candidate branch            |
-| `git-release.sh`      | Git release utilities                      |
 | `createissue.sh`      | Create GitHub issues                       |
 | `close-issue.sh`      | Close GitHub issues                        |
 | `add-issue-commit.sh` | Add comment to issue                       |
 | `unlinkmilestone.sh`  | Unlink milestone from issue                |
-| `domergepr.sh`        | Merge pull request                         |
 
 ### Utility Scripts
 
@@ -217,7 +246,7 @@ Run `detect_language.sh` from the checked-out project root.
 - Add as repository or organization secret
 - Used for:
   - Checking out code
-  - Accessing private Go modules (`github.com/untillpro/*`, `github.com/heeus/*`)
+  - Accessing private Go modules (`github.com/untillpro/*`)
 
 ### Example Workflow Setup
 
@@ -253,7 +282,7 @@ jobs:
       reporeading_token: ${{ secrets.REPOREADING_TOKEN }}
 ```
 
-**For voedger (with TinyGo and extra env):**
+**For voedger (with TinyGo):**
 
 ```yaml
 name: CI
@@ -264,9 +293,6 @@ jobs:
     uses: untillpro/ci-action/.github/workflows/ci.yml@main
     with:
       install_tinygo: "true"
-      extra_env: |
-        VOEDGER_SPECIFIC_VAR=value
-        ANOTHER_VAR=value2
     secrets:
       reporeading_token: ${{ secrets.REPOREADING_TOKEN }}
 ```

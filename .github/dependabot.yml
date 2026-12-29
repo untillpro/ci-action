@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - / # .github/workflows
+      - /bundled-scripts
+      - /checkout-and-setup-go
+      - /wait-for-scylla
+    schedule:
+      interval: weekly
+    # Do not adopt a release before the community can detect a compromised version
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

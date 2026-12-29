@@ -23,13 +23,19 @@ on:
         required: false
         type: string
 
+permissions: {}
+
 # This is the job that will be executed. Jobs run in parallel by default.
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
     steps:
+      - name: Locate the scripts of this workflow revision
+        uses: $/bundled-scripts
+
       - name: Create issue
-        run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/createissue.sh | bash
+        run: bash "$CI_ACTION_SCRIPTS/createissue.sh"
         env:
           GH_TOKEN: ${{ secrets.personaltoken }}
           repo: ${{ inputs.repo }}

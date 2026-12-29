@@ -1,0 +1,9 @@
+# GitHub supports this syntax, but actionlint 1.7.12 does not know it yet.
+# Remove each entry when a new actionlint version accepts the syntax.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      # https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency
+      - 'unexpected key "queue" for "concurrency" section'
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsuses
+      - 'specifying action "\$/[a-z-]+" in invalid format because ref is missing'

@@ -5,7 +5,6 @@ echo "Clone https://github.com/$org/$repo"
 git clone https://github.com/$org/$repo repo
 cd repo
 
-echo "Source branch '$source_branch' does not exist."
 # Set branch names based on parameter
 new_branch="rc"
 source_branch="main"

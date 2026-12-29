@@ -71,8 +71,6 @@ Files in ci-action repository that are called by other repositories:
   - [ci-action: checkout-and-setup-go/action.yml](https://github.com/untillpro/ci-action/blob/main/checkout-and-setup-go/action.yml#L49)
 - [scripts/detect_language.sh](https://github.com/untillpro/ci-action/blob/main/scripts/detect_language.sh)
   - [ci-action: ci.yml](https://github.com/untillpro/ci-action/blob/main/.github/workflows/ci.yml#L38)
-- [scripts/domergepr.sh](https://github.com/untillpro/ci-action/blob/main/scripts/domergepr.sh)
-  - [voedger: merge.yml](https://github.com/voedger/voedger/blob/main/.github/workflows/merge.yml#L22)
 - [scripts/install-tinygo.sh](https://github.com/untillpro/ci-action/blob/main/scripts/install-tinygo.sh)
   - [ci-action: ci.yml](https://github.com/untillpro/ci-action/blob/main/.github/workflows/ci.yml#L80)
 - [scripts/linkmilestone.sh](https://github.com/untillpro/ci-action/blob/main/scripts/linkmilestone.sh)
@@ -207,8 +205,6 @@ Files in all repositories that call ci-action files:
   - [.github/workflows/cp.yml](https://github.com/untillpro/ci-action/blob/main/.github/workflows/cp.yml)
 - [voedger: linkIssue.yml](https://github.com/voedger/voedger/blob/main/.github/workflows/linkIssue.yml#L17)
   - [scripts/linkmilestone.sh](https://github.com/untillpro/ci-action/blob/main/scripts/linkmilestone.sh)
-- [voedger: merge.yml](https://github.com/voedger/voedger/blob/main/.github/workflows/merge.yml#L22)
-  - [scripts/domergepr.sh](https://github.com/untillpro/ci-action/blob/main/scripts/domergepr.sh)
 - [voedger: unlinkIssue.yml](https://github.com/voedger/voedger/blob/main/.github/workflows/unlinkIssue.yml#L17)
   - [scripts/unlinkmilestone.sh](https://github.com/untillpro/ci-action/blob/main/scripts/unlinkmilestone.sh)
 
@@ -251,7 +247,6 @@ graph LR
     F33["web-portals/.github/workflows/cd-portal.yml"]
     F34["airc-web-pos/.github/workflows/cd.yml"]
     F35["ci-action/checkout-and-setup-go/action.yml"]
-    F36["voedger/.github/workflows/merge.yml"]
     F37["voedger/.github/workflows/linkIssue.yml"]
     F38["voedger/.github/workflows/unlinkIssue.yml"]
     F39["airs-bp3/.github/workflows/update_config_sync.yml"]
@@ -275,8 +270,6 @@ graph LR
     F57["scripts/deleteDockerImages.sh"]
     F58["scripts/detect-go-version.sh"]
     F59["scripts/detect_language.sh"]
-    F60["scripts/domergepr.sh"]
-    F61["scripts/git-release.sh"]
     F62["scripts/install-tinygo.sh"]
     F63["scripts/large-file-hook.sh"]
     F64["scripts/linkmilestone.sh"]
@@ -333,7 +326,6 @@ graph LR
     F34 --> F57
     F35 --> F58
     F28 --> F59
-    F36 --> F60
     F28 --> F62
     F37 --> F64
     F26 --> F66

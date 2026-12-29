@@ -1,0 +1,11 @@
+name: Bundled scripts
+description: Export CI_ACTION_SCRIPTS, the path to the ci-action scripts at the revision of the running workflow
+
+runs:
+  using: composite
+  steps:
+    - name: Export the scripts path
+      shell: bash
+      run: | # zizmor: ignore[github-env] the value is only the path of this action
+        scripts_dir=$(cd "$GITHUB_ACTION_PATH/../scripts" && pwd)
+        echo "CI_ACTION_SCRIPTS=$scripts_dir" >> "$GITHUB_ENV"
