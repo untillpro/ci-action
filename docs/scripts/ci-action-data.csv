@@ -55,9 +55,7 @@ scripts/deleteDockerImages.sh,https://github.com/untillpro/airc-web-pos/blob/mai
 .github/workflows/create_issue.yml,https://github.com/voedger/voedger/blob/main/.github/workflows/ci_cas.yml#L48
 .github/workflows/cp.yml,https://github.com/voedger/voedger/blob/main/.github/workflows/cp.yml#L15
 scripts/linkmilestone.sh,https://github.com/voedger/voedger/blob/main/.github/workflows/linkIssue.yml#L17
-scripts/domergepr.sh,https://github.com/voedger/voedger/blob/main/.github/workflows/merge.yml#L22
 scripts/unlinkmilestone.sh,https://github.com/voedger/voedger/blob/main/.github/workflows/unlinkIssue.yml#L17
 checkout-and-setup-go/action.yml,
-scripts/git-release.sh,
 scripts/large-file-hook.sh,
 scripts/pre-commit-hook.sh,

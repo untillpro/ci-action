@@ -31,6 +31,8 @@ fi
 package="tinygo_${tinygo_version}_amd64.deb"
 url="https://github.com/tinygo-org/tinygo/releases/download/v${tinygo_version}/${package}"
 
-# Download and install tinygo
-wget "$url"
-sudo dpkg -i "$package"
+download_dir=$(mktemp -d)
+trap 'rm -rf "$download_dir"' EXIT
+
+curl -fsSL -o "$download_dir/$package" "$url"
+sudo dpkg -i "$download_dir/$package"

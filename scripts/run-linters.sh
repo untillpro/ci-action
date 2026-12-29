@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-GOBIN="$(go env GOPATH)/bin"
+SCRIPT_DIR="$(dirname "$(realpath "$0")")"
 
-echo "Install golangci-lint in folder: ${GOBIN}"
-curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b $(go env GOPATH)/bin v2.14.0
+version="2.14.0"
 
-"${GOBIN}/golangci-lint" --version
+name="golangci-lint-${version}-linux-amd64"
+install_dir=$(mktemp -d)
+trap 'rm -rf "$install_dir"' EXIT
 
-export PATH="${GOBIN}:${PATH}"
+echo "Install golangci-lint ${version}"
+curl -fsSL -o "$install_dir/$name.tar.gz" "https://github.com/golangci/golangci-lint/releases/download/v${version}/${name}.tar.gz"
+tar -xzf "$install_dir/$name.tar.gz" -C "$install_dir"
 
-curl -sSfL https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/lint-all.sh | bash -s
+"$install_dir/$name/golangci-lint" --version
+
+# lint-all.sh finds golangci-lint in PATH
+export PATH="$install_dir/$name:$PATH"
+
+bash "$SCRIPT_DIR/lint-all.sh"

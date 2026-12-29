@@ -21,8 +21,16 @@ else
 	exit 1
 fi
 
+# The file can have CRLF line endings
+ver="${ver%$'\r'}"
+
 if [ -z "$ver" ]; then
   echo "Unable to detect Go version" >&2
+  exit 1
+fi
+
+if [[ ! "$ver" =~ ^[0-9]+\.[0-9]+(\.[0-9]+|(beta|rc)[0-9]+)?$ ]]; then
+  echo "Go version in '$dir' is not valid, expected a version such as 1.27, 1.27.5 or 1.27rc1" >&2
   exit 1
 fi
 
