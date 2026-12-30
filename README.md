@@ -6,12 +6,13 @@ Reusable CI/CD workflows and scripts for Go projects.
 
 Each workflow needs only the permissions in this table. If the caller grants less, GitHub does not start the workflow.
 
-| Workflow           | `permissions` of the caller | Secret              | Token access                                                                                  |
-| ------------------ | --------------------------- | ------------------- | --------------------------------------------------------------------------------------------- |
-| `ci.yml`           | `contents: read`            | `reporeading_token` | Read the repository and its private Go modules                                                |
-| `ci_pr.yml`        | `contents: read`            | `reporeading_token` | The same as `ci.yml`, and read pull requests                                                  |
-| `cp.yml`, `rc.yml` | `contents: read`            | `git_token`         | Read team members of the organization, write issues, and write the `rc` and `release` branches |
-| `create_issue.yml` | None (`permissions: {}`)    | `personaltoken`     | Write issues in the target repository                                                         |
+| Workflow              | `permissions` of the caller | Secret              | Token access                                                                                   |
+| --------------------- | --------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
+| `ci.yml`              | `contents: read`            | `reporeading_token` | Read the repository and its private Go modules                                                 |
+| `ci_pr.yml`           | `contents: read`            | `reporeading_token` | The same as `ci.yml`, and read pull requests                                                   |
+| `check_workflows.yml` | `contents: read`            | None                | Read the repository with the `GITHUB_TOKEN` of the run                                         |
+| `cp.yml`, `rc.yml`    | `contents: read`            | `git_token`         | Read team members of the organization, write issues, and write the `rc` and `release` branches |
+| `create_issue.yml`    | None (`permissions: {}`)    | `personaltoken`     | Write issues in the target repository                                                          |
 
 If the `rc` branch is protected, the owner of `git_token` must also be allowed to delete and create it.
 
@@ -104,6 +105,35 @@ jobs:
 **Job 2: `CI`**
 
 - Calls `ci.yml` with all the same inputs and secrets
+
+### check_workflows.yml - GitHub Actions Checks
+
+Checks the GitHub Actions files of the calling repository. A finding in either check fails the run.
+
+- `actionlint` finds errors in workflows. It reads the optional `.github/actionlint.yaml` of the calling repository
+- `zizmor` finds security problems in workflows and actions. It reads the optional `.github/zizmor.yml` of the calling repository. By default, zizmor rejects references such as `@main`, so [allow them](.github/zizmor.yml) there
+
+```yaml
+name: Check workflows
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  workflows:
+    name: Workflows
+    permissions:
+      contents: read
+    uses: untillpro/ci-action/.github/workflows/check_workflows.yml@main
+```
+
+Do not add path filters to the caller. If a filter skips a required check, the pull request cannot be merged.
+
+To make the checks required, use their full names in the branch rules: `<caller job name> / actionlint` and `<caller job name> / zizmor`. In this example, the names are `Workflows / actionlint` and `Workflows / zizmor`.
 
 ### cp.yml - Cherry Pick Workflow
 
