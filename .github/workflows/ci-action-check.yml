@@ -13,11 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  workflows:
-    name: Workflows
+  ci:
+    name: CI
     permissions:
       contents: read
-    uses: ./.github/workflows/check_workflows.yml # zizmor: ignore[self-repository] GitHub resolves this path at the commit of this workflow
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] GitHub resolves this path at the commit of this workflow
+    secrets:
+      reporeading_token: ${{ secrets.GITHUB_TOKEN }} # enough for this public repository, and available to pull requests from forks
 
   script-tests:
     name: Script tests
