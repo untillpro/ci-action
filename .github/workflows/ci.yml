@@ -64,6 +64,26 @@ jobs:
       - name: Check copyright
         run: bash "$CI_ACTION_SCRIPTS/check_copyright.sh"
 
+      # Each tool runs also after a failed step, so that one run shows all findings.
+      - name: Run actionlint
+        if: ${{ !cancelled() && hashFiles('.github/workflows/*.yml', '.github/workflows/*.yaml') != '' }}
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+      - name: Run zizmor
+        if: ${{ !cancelled() && hashFiles('.github/workflows/*.yml', '.github/workflows/*.yaml', '**/action.yml', '**/action.yaml') != '' }}
+        uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          version: 1.33.1
+          strict-collection: true
+          advanced-security: false # the upload needs write permission; a finding fails the job instead
+          annotations: true
+
   run-tests-go:
     name: Run tests (Go)
     runs-on: ubuntu-22.04
